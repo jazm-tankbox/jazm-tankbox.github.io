@@ -216,13 +216,20 @@ function prepKm(bmp,mode){ // mode: 0 = Graustufen, 1 = Schwelle, 2 = weichzeich
 function kmCands(data,min){
   const lines=data.lines&&data.lines.length?data.lines.map(l=>({t:l.text,h:l.bbox?l.bbox.y1-l.bbox.y0:0})):String(data.text||'').split('\n').map(t=>({t,h:0}));
   const maxH=Math.max(1,...lines.map(l=>l.h));const out=new Map();
-  for(const l of lines){const t=String(l.t||'').replace(/[^\d ]/g,' ');
-    for(const m of t.matchAll(/\d{1,3}(?: \d{3})+|\d+/g)){const raw=m[0].replace(/ /g,'');
-      if(raw.length<(min>0?4:3)||raw.length>7)continue;const v=+raw;if(!(v>0))continue;
-      let sc=l.h/maxH; // große Ziffern bevorzugen
-      if(min>0){if(v>=min&&v<=min+6000)sc+=3-(v-min)/6000;else if(v>=min-30&&v<min)sc+=1.2;else if(v>min+6000&&v<min+40000)sc+=.4;else sc-=1}
-      else sc+=raw.length>=5&&raw.length<=6?1:0;
-      if(!out.has(v)||out.get(v)<sc)out.set(v,sc)}}
+  const add=(v,sc)=>{if(v>0&&(!out.has(v)||out.get(v)<sc))out.set(v,sc)};
+  const score=(raw,base)=>{const v=+raw;let sc=base;
+    if(min>0){if(v>=min&&v<=min+6000)sc+=3-(v-min)/6000;else if(v>=min-30&&v<min)sc+=1.2;else if(v>min+6000&&v<min+40000)sc+=.4;else sc-=1}
+    else sc+=raw.length>=5&&raw.length<=6?1:0;return sc};
+  for(const l of lines){const src=String(l.t||'');
+    // „167365km“ / „167 365 km“: Zahl direkt vor „km“ ist der Gesamt-Kilometerstand (Reichweite „755km“ fällt über den Bereich raus)
+    for(const m of src.matchAll(/(\d{1,3}(?:[ .]\d{3})+|\d{4,7})\s?[kK][mM]/g)){const raw=m[1].replace(/[ .]/g,'');if(raw.length>=4&&raw.length<=7)add(+raw,score(raw,l.h/maxH+1))}
+    const t=src.replace(/[^\d ]/g,' ');
+    const runs=[...t.matchAll(/\d{1,3}(?: \d{3})+/g)].map(m=>m[0]).concat(t.match(/\d+/g)||[]);
+    for(const r0 of runs){const raw=r0.replace(/ /g,'');
+      if(raw.length<(min>0?4:3))continue;
+      if(raw.length<=7)add(+raw,score(raw,l.h/maxH));
+      // angehängte Zeichen („km“ als Ziffern gelesen: 167365km → 1673654): vordere 5–6 Stellen prüfen
+      if(min>0&&raw.length>=7)for(const n of [6,5]){const p=raw.slice(0,n);if(+p>=min-30&&+p<=min+6000)add(+p,score(p,l.h/maxH-.4))}}}
   return [...out.entries()].sort((a,b)=>b[1]-a[1]).map(([v,s])=>({v,s}))}
 /* Eigene Worker nur für Ziffern (die Einstellungen für Quittungen bleiben unberührt):
    'deu' für Tachos mit normaler Schrift (TFT-Display), '7seg' für Leuchtsegment-Ziffern.
@@ -235,11 +242,11 @@ function kmWorker(lang){if(kmW[lang])return kmW[lang];
     const paths=lang==='7seg'?[SEG_PATH]:LANGS;
     for(const langPath of paths){try{
       const w=await T.createWorker(lang,1,Object.assign({},OPTS,{langPath},lang==='7seg'?{gzip:false}:{}));
-      await w.setParameters({tessedit_char_whitelist:'0123456789'});return w}catch(e){last=e}}
+      await w.setParameters({tessedit_char_whitelist:lang==='7seg'?'0123456789':'0123456789km'});return w}catch(e){last=e}}
     throw last||new Error('offline')})();
   kmW[lang].catch(()=>{kmW[lang]=null});return kmW[lang]}
 function kmIdle(lang){clearTimeout(kmT[lang]);kmT[lang]=setTimeout(async()=>{const p=kmW[lang];kmW[lang]=null;if(p){try{(await p).terminate()}catch(e){}}},90000)}
-const PASSES={deu:[['6',1],['11',2],['7',2]],'7seg':[['7',2],['6',2],['11',1]]};
+const PASSES={deu:[['11',0],['11',1],['6',1]],'7seg':[['7',2],['6',2],['11',1]]};
 const prefKey='tankbox-kmocr';
 async function readKm(file,opt={}){
   const bmp=await loadBmp(file);const min=+opt.min||0,good=min>0?3:1.6;let text='',best=[],used='',err=null;

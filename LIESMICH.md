@@ -1,4 +1,10 @@
-# MyTankBox – Test-App 0.14.5.1
+# MyTankBox – Test-App 0.14.6.1
+
+## Neu in 0.14.6 – Tacho-Erkennung für Digital-Displays
+
+- Getestet mit einem echten Foto des Ford-Digitaltachos („167365km“): wird jetzt im ersten Versuch richtig gelesen.
+- „km“ ist als Zeichen erlaubt und gilt als starkes Zeichen für den Gesamt-Kilometerstand. Vorher wurde „km“ in Ziffern umgedeutet (167365km → 1673854) und die Zahl verworfen.
+- Neue Reihenfolge der Versuche (Graustufen zuerst), einzelne Zahlen werden nicht mehr fälschlich zu Tausendergruppen zusammengezogen.
 
 ## Neu in 0.14.5 – Fotos mit der Kamera-App
 
